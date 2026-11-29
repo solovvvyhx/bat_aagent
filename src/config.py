@@ -72,7 +72,7 @@ class Settings(BaseSettings):
     @property
     def avatar_path(self) -> Path:
         """Путь к файлу аватарки бота."""
-        return BASE_DIR / "assets" / "avatar.jpg"
+        return BASE_DIR / "assets" / "logo" / "bat_avatar_flat.png"
 
 
 @lru_cache(maxsize=1)
