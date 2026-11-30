@@ -80,7 +80,7 @@ def _format_date_ru(target_date: date) -> str:
 def _format_paired_lesson(item: PairedLesson) -> str:
     subj = escape_html(item.subject)
     prefix = f"Пара · {subj}" if item.is_pair else subj
-    line = f"<code>{item.time_range}</code> · <b>{prefix}</b>"
+    line = f"<code>{item.time_range}</code> — <b>{prefix}</b>"
     if item.room:
         line += f" <i>(каб. {escape_html(item.room)})</i>"
     return line
@@ -89,11 +89,11 @@ def _format_paired_lesson(item: PairedLesson) -> str:
 def _format_homework_item(hw: HomeworkItem, include_attachments: bool = True) -> str:
     subj = escape_html(hw.subject)
     body = format_expandable_quote(hw.text) if hw.text.strip() else "<i>Без описания</i>"
-    lines = [f"▪ <b>{subj}</b>\n{body}"]
+    lines = [f"<code>[&gt;]</code> <b>{subj}</b>\n{body}"]
 
     if include_attachments and hw.attachments:
         att_links = [
-            f'↗ <a href="{escape_html(att.url)}">{escape_html(att.name)}</a>'
+            f'<code>[↗]</code> <a href="{escape_html(att.url)}">{escape_html(att.name)}</a>'
             for att in hw.attachments
         ]
         lines.append("\n".join(att_links))
@@ -102,7 +102,7 @@ def _format_homework_item(hw: HomeworkItem, include_attachments: bool = True) ->
 
 
 def _format_work_line(work: WorkItem) -> str:
-    marker = "◆" if work.kind == "Summative" else "◇"
+    marker = "<code>[!]</code>" if work.kind == "Summative" else "<code>[•]</code>"
     kind_ru = "итоговая" if work.kind == "Summative" else "текущая"
     return (
         f"{marker} <b>{escape_html(work.subject)}</b> "
@@ -111,7 +111,7 @@ def _format_work_line(work: WorkItem) -> str:
 
 
 def _format_grade_line(g: GradeItem) -> str:
-    marker = "◆" if g.kind == "Summative" else "◇"
+    marker = "<code>[!]</code>" if g.kind == "Summative" else "<code>[•]</code>"
     details_parts = [p for p in (g.title, g.work_type) if p]
     details = f" — <i>{escape_html(', '.join(details_parts))}</i>" if details_parts else ""
     return f"{marker} <b>{escape_html(g.subject)}</b>: <b>{g.value}</b>{details}"
@@ -123,26 +123,26 @@ def format_morning_digest(
     works: Optional[list[WorkItem]] = None,
     title: str = "Доброе утро",
 ) -> str:
-    """Форматирует утреннюю сводку в минималистичном стиле Bat."""
+    """Форматирует утреннюю сводку в стиле Терминал / Кибер-скобки."""
     date_str = _format_date_ru(schedule.target_date)
-    parts: list[str] = [f"<b>BAT</b> · {escape_html(title)}\n<i>{date_str}</i>"]
+    parts: list[str] = [f"<b>BAT // {escape_html(title)}</b>\n<i>{date_str}</i>"]
 
     paired = merge_lessons_into_pairs(schedule.lessons)
     if paired:
         lessons_block = "\n".join(_format_paired_lesson(item) for item in paired)
-        parts.append(f"▸ <b>Расписание</b>\n{lessons_block}")
+        parts.append(f"<code>//</code> <b>РАСПИСАНИЕ</b>\n{lessons_block}")
     else:
-        parts.append("▸ <b>Расписание</b>\n<i>Уроков нет. Можно спокойно выдохнуть.</i>")
+        parts.append("<code>//</code> <b>РАСПИСАНИЕ</b>\n<i>Уроков нет. Можно спокойно выдохнуть.</i>")
 
     if works:
         works_block = "\n".join(_format_work_line(w) for w in works)
-        parts.append(f"▸ <b>Работы на день</b>\n{works_block}")
+        parts.append(f"<code>//</code> <b>РАБОТЫ НА ДЕНЬ</b>\n{works_block}")
 
     if homeworks:
         hw_block = "\n\n".join(_format_homework_item(hw, include_attachments=True) for hw in homeworks)
-        parts.append(f"▸ <b>Домашнее задание</b>\n{hw_block}")
+        parts.append(f"<code>//</code> <b>ДОМАШНЕЕ ЗАДАНИЕ</b>\n{hw_block}")
     else:
-        parts.append("▸ <b>Домашнее задание</b>\n<i>Заданий на этот день нет.</i>")
+        parts.append("<code>//</code> <b>ДОМАШНЕЕ ЗАДАНИЕ</b>\n<i>Заданий на этот день нет.</i>")
 
     return "\n\n".join(parts)
 
@@ -156,17 +156,17 @@ def format_evening_digest(
     """Форматирует вечернюю сводку: оценки за сегодня + ДЗ и вложения."""
     label_date = next_school_date or target_date
     date_str = _format_date_ru(label_date)
-    parts: list[str] = [f"<b>BAT</b> · Учебный день завершён\n<i>Задания на {date_str}</i>"]
+    parts: list[str] = [f"<b>BAT // Учебный день завершён</b>\n<i>Задания на {date_str}</i>"]
 
     if today_grades:
         grades_block = "\n".join(_format_grade_line(g) for g in today_grades)
-        parts.append(f"▸ <b>Новые оценки за сегодня</b>\n{grades_block}")
+        parts.append(f"<code>//</code> <b>НОВЫЕ ОЦЕНКИ ЗА СЕГОДНЯ</b>\n{grades_block}")
 
     if homeworks:
         hw_block = "\n\n".join(_format_homework_item(hw, include_attachments=True) for hw in homeworks)
-        parts.append(f"▸ <b>Домашние задания</b>\n{hw_block}")
+        parts.append(f"<code>//</code> <b>ДОМАШНИЕ ЗАДАНИЯ</b>\n{hw_block}")
     else:
-        parts.append("▸ <b>Домашние задания</b>\n<i>Пока ничего не задано.</i>")
+        parts.append("<code>//</code> <b>ДОМАШНИЕ ЗАДАНИЯ</b>\n<i>Пока ничего не задано.</i>")
 
     return "\n\n".join(parts)
 
@@ -174,9 +174,9 @@ def format_evening_digest(
 def format_works_digest(works: list[WorkItem], start_date: date, days: int = 14) -> str:
     """Форматирует список ближайших контрольных, суммативных и формативных работ."""
     header = (
-        f"<b>BAT</b> · Календарь работ\n"
+        f"<b>BAT // Календарь работ</b>\n"
         f"<i>Ближайшие {days} дн. (с {start_date.strftime('%d.%m.%Y')}) · "
-        f"◆ итоговая · ◇ текущая</i>"
+        f"<code>[!]</code> итоговая · <code>[•]</code> текущая</i>"
     )
     if not works:
         return f"{header}\n\n<i>На ближайшие {days} дней работ не запланировано.</i>"
@@ -187,7 +187,7 @@ def format_works_digest(works: list[WorkItem], start_date: date, days: int = 14)
 
     blocks: list[str] = [header]
     for day in sorted(grouped.keys()):
-        lines = [f"▸ <b>{_format_date_ru(day)}</b>"]
+        lines = [f"<code>//</code> <b>{_format_date_ru(day)}</b>"]
         for w in grouped[day]:
             lines.append(_format_work_line(w))
         blocks.append("\n".join(lines))
@@ -208,28 +208,28 @@ def format_grades_summary(
     yesterday_items = [g for g in all_grades if g.grade_date == yesterday]
 
     parts: list[str] = [
-        "<b>BAT</b> · Оценки\n"
-        "<i>◆ итоговая · ◇ текущая</i>"
+        "<b>BAT // Оценки</b>\n"
+        "<i><code>[!]</code> итоговая · <code>[•]</code> текущая</i>"
     ]
 
     if today_items:
         today_block = "\n".join(_format_grade_line(g) for g in today_items)
     else:
         today_block = "<i>Сегодня оценок пока нет.</i>"
-    parts.append(f"▸ <b>Сегодня · {_format_date_ru(ref_day)}</b>\n{today_block}")
+    parts.append(f"<code>//</code> <b>СЕГОДНЯ · {_format_date_ru(ref_day)}</b>\n{today_block}")
 
     if yesterday_items:
         yesterday_block = "\n".join(_format_grade_line(g) for g in yesterday_items)
     else:
         yesterday_block = "<i>Вчера оценок не было.</i>"
-    parts.append(f"▸ <b>Вчера · {_format_date_ru(yesterday)}</b>\n{yesterday_block}")
+    parts.append(f"<code>//</code> <b>ВЧЕРА · {_format_date_ru(yesterday)}</b>\n{yesterday_block}")
 
     if not today_items and not yesterday_items and all_grades:
         recent = sorted(all_grades, key=lambda g: g.grade_date, reverse=True)[:5]
         recent_lines = [
-            f"<code>{g.grade_date.strftime('%d.%m')}</code> · {_format_grade_line(g)}"
+            f"<code>{g.grade_date.strftime('%d.%m')}</code> — {_format_grade_line(g)}"
             for g in recent
         ]
-        parts.append("▸ <b>Последние выставленные</b>\n" + "\n".join(recent_lines))
+        parts.append("<code>//</code> <b>ПОСЛЕДНИЕ ВЫСТАВЛЕННЫЕ</b>\n" + "\n".join(recent_lines))
 
     return "\n\n".join(parts)

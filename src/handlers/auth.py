@@ -30,17 +30,17 @@ class AuthStates(StatesGroup):
 def _help_text(user: User) -> str:
     greeting = f", <b>{escape_html(user.full_name)}</b>" if user.full_name else ""
     return (
-        f"<b>BAT</b> на связи{greeting}.\n"
+        f"<b>BAT // На связи</b>{greeting}\n"
         f"<i>Профиль: <code>{escape_html(user.mes_login)}</code> · система активна</i>\n\n"
-        "▸ <b>Команды</b>\n"
-        "▪ /morning — сводка на сегодня\n"
-        "▪ /tomorrow — сводка на завтра\n"
-        "▪ /evening — оценки за сегодня и ДЗ\n"
-        "▪ /works — контрольные и работы (14 дн.)\n"
-        "▪ /grades — оценки за сегодня и вчера\n"
-        "▪ /avatar — аватарка Bat\n"
-        "▪ /login — сменить аккаунт\n"
-        "▪ /logout — отключить аккаунт и сводки"
+        "<code>//</code> <b>КОМАНДЫ</b>\n"
+        "<code>[&gt;]</code> /morning — сводка на сегодня\n"
+        "<code>[&gt;]</code> /tomorrow — сводка на завтра\n"
+        "<code>[&gt;]</code> /evening — оценки за сегодня и ДЗ\n"
+        "<code>[&gt;]</code> /works — контрольные и работы (14 дн.)\n"
+        "<code>[&gt;]</code> /grades — оценки за сегодня и вчера\n"
+        "<code>[&gt;]</code> /avatar — аватарка Bat\n"
+        "<code>[&gt;]</code> /login — сменить аккаунт\n"
+        "<code>[&gt;]</code> /logout — отключить аккаунт и сводки"
     )
 
 
@@ -49,10 +49,10 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
     """Отменяет текущий шаг авторизации."""
     current = await state.get_state()
     if current is None:
-        await message.answer("▪ Сейчас отменять нечего.")
+        await message.answer("<code>[•]</code> Сейчас отменять нечего.")
         return
     await state.clear()
-    await message.answer("▪ Ввод отменён.")
+    await message.answer("<code>[•]</code> Ввод отменён.")
 
 
 @router.message(Command("start"))
@@ -69,7 +69,7 @@ async def cmd_start(
 
     await state.set_state(AuthStates.waiting_login)
     await message.answer(
-        "<b>BAT</b> · Автономный учебный ассистент.\n\n"
+        "<b>BAT // Автономный учебный ассистент</b>\n\n"
         "Пришли свой <b>логин от <code>edu.mes.ru</code></b>, чтобы я подключил "
         "расписание, задания, контрольные и оценки.\n"
         "<i>Пароль шифруется, а сообщение с ним сразу удаляется из чата. Отмена — /cancel.</i>"
@@ -82,7 +82,7 @@ async def cmd_login(message: Message, state: FSMContext) -> None:
     await state.clear()
     await state.set_state(AuthStates.waiting_login)
     await message.answer(
-        "▸ <b>Подключение аккаунта</b>\n"
+        "<code>//</code> <b>ПОДКЛЮЧЕНИЕ АККАУНТА</b>\n"
         "Пришли логин от <code>edu.mes.ru</code> <i>(отмена — /cancel)</i>."
     )
 
@@ -91,13 +91,13 @@ async def cmd_login(message: Message, state: FSMContext) -> None:
 async def process_login(message: Message, state: FSMContext) -> None:
     login = (message.text or "").strip()
     if not login or login.startswith("/"):
-        await message.answer("▪ Нужен обычный логин от <code>edu.mes.ru</code> (или /cancel).")
+        await message.answer("<code>[!]</code> Нужен обычный логин от <code>edu.mes.ru</code> (или /cancel).")
         return
 
     await state.update_data(mes_login=login)
     await state.set_state(AuthStates.waiting_password)
     await message.answer(
-        f"▪ Логин <code>{escape_html(login)}</code> принят.\n"
+        f"<code>[&gt;]</code> Логин <code>{escape_html(login)}</code> принят.\n"
         "Теперь введи <b>пароль</b> — я сразу удалю твоё сообщение из чата."
     )
 
@@ -118,23 +118,23 @@ async def process_password(
         pass
 
     if not password:
-        await message.answer("▪ Пароль пустой. Пришли его ещё раз или нажми /cancel.")
+        await message.answer("<code>[!]</code> Пароль пустой. Пришли его ещё раз или нажми /cancel.")
         return
 
     data = await state.get_data()
     login = str(data.get("mes_login") or "").strip()
     if not login:
         await state.clear()
-        await message.answer("▪ Сессия ввода сброшена. Начни заново с /login.")
+        await message.answer("<code>[!]</code> Сессия ввода сброшена. Начни заново с /login.")
         return
 
-    status_msg = await message.answer("▪ Проверяю доступ к <code>edu.mes.ru</code>…")
+    status_msg = await message.answer("<code>[•]</code> Проверяю доступ к <code>edu.mes.ru</code>…")
     try:
         full_name = await mes_pool.verify_credentials(login=login, password=password)
     except MesAuthError:
         await state.set_state(AuthStates.waiting_login)
         await status_msg.edit_text(
-            "◆ <code>edu.mes.ru</code> отклонил вход — проверь логин и пароль.\n"
+            "<code>[!]</code> <code>edu.mes.ru</code> отклонил вход — проверь логин и пароль.\n"
             "Пришли <b>логин</b> ещё раз (или /cancel)."
         )
         return
@@ -142,7 +142,7 @@ async def process_password(
         logger.exception("Ошибка при проверке входа на edu.mes.ru")
         await state.clear()
         await status_msg.edit_text(
-            f"◆ Нет ответа от <code>edu.mes.ru</code>: <code>{escape_html(str(exc))}</code>\n"
+            f"<code>[!]</code> Нет ответа от <code>edu.mes.ru</code>: <code>{escape_html(str(exc))}</code>\n"
             "Попробуй чуть позже командой /login."
         )
         return
@@ -167,7 +167,7 @@ async def process_password(
     await state.clear()
 
     await status_msg.edit_text(
-        "▸ <b>Доступ подтверждён.</b> Пароль зашифрован.\n\n"
+        "<code>//</code> <b>ДОСТУП ПОДТВЕРЖДЁН</b> · Пароль зашифрован.\n\n"
         + _help_text(user)
     )
 
@@ -184,7 +184,7 @@ async def cmd_logout(
     """Удаляет аккаунт пользователя из БД и отключает уведомления."""
     await state.clear()
     if current_user is None or message.from_user is None:
-        await message.answer("▪ Аккаунт ещё не подключён. Используй /login.")
+        await message.answer("<code>[•]</code> Аккаунт ещё не подключён. Используй /login.")
         return
 
     tg_id = message.from_user.id
@@ -194,6 +194,6 @@ async def cmd_logout(
     await scheduler.refresh_users_count()
 
     await message.answer(
-        "▪ Данные удалены, автоматические сводки отключены.\n"
+        "<code>[•]</code> Данные удалены, автоматические сводки отключены.\n"
         "<i>Если решишь вернуться — /start или /login.</i>"
     )

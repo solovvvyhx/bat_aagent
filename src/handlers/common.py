@@ -16,11 +16,11 @@ router = Router(name="common")
 async def cmd_avatar(message: Message, settings: Settings) -> None:
     """Отправляет сгенерированную аватарку Bat."""
     if not settings.avatar_path.exists():
-        await message.answer("◆ Файл аватарки не найден.")
+        await message.answer("<code>[!]</code> Файл аватарки не найден.")
         return
 
     photo = FSInputFile(settings.avatar_path)
-    await message.answer_photo(photo=photo, caption="<b>BAT</b> · аватар")
+    await message.answer_photo(photo=photo, caption="<b>BAT // Аватар</b>")
 
 
 @router.message(Command("stats"))
@@ -38,12 +38,12 @@ async def cmd_stats(
     status = scheduler.get_status()
     uptime_min = status["uptime_seconds"] // 60
     text = (
-        "<b>BAT</b> · Телеметрия системы\n\n"
-        f"▪ Пользователей: <b>{count}</b>\n"
-        f"▪ Аптайм: <b>{uptime_min} мин</b> <i>(с {status['started_at']})</i>\n"
-        f"▪ Self-ping: <b>{status['self_ping_count']}</b> <i>(последний: {status['last_self_ping_at']})</i>\n"
-        f"▪ Утро: <code>{status['morning_time']}</code> <i>(отправлено: {status['last_morning_sent_at']})</i>\n"
-        f"▪ Вечер (+{status['evening_offset_minutes']} мин): <code>{status['next_evening_at']}</code>\n"
-        f"▪ Ошибка: <code>{status['last_error']}</code>"
+        "<b>BAT // Телеметрия системы</b>\n\n"
+        f"<code>[&gt;]</code> Пользователей: <b>{count}</b>\n"
+        f"<code>[&gt;]</code> Аптайм: <b>{uptime_min} мин</b> <i>(с {status['started_at']})</i>\n"
+        f"<code>[&gt;]</code> Self-ping: <b>{status['self_ping_count']}</b> <i>(последний: {status['last_self_ping_at']})</i>\n"
+        f"<code>[&gt;]</code> Утро: <code>{status['morning_time']}</code> <i>(отправлено: {status['last_morning_sent_at']})</i>\n"
+        f"<code>[&gt;]</code> Вечер (+{status['evening_offset_minutes']} мин): <code>{status['next_evening_at']}</code>\n"
+        f"<code>[&gt;]</code> Ошибка: <code>{status['last_error']}</code>"
     )
     await message.answer(text)

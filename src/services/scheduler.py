@@ -245,7 +245,7 @@ class BatScheduler:
             await self._bot.send_message(
                 chat_id=telegram_id,
                 text=(
-                    "◆ Сессия <code>edu.mes.ru</code> отклонена — возможно, сменился пароль.\n"
+                    "<code>[!]</code> Сессия <code>edu.mes.ru</code> отклонена — возможно, сменился пароль.\n"
                     "Обнови данные командой /login."
                 ),
             )
