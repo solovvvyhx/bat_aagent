@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime, timedelta
 from typing import Optional
 
@@ -10,13 +9,11 @@ from aiogram.types import Message
 
 from src.config import Settings
 from src.services.formatter import (
-    format_evening_digest,
     format_grades_summary,
     format_morning_digest,
     format_works_digest,
 )
 from src.services.mes_client import MesAuthError, MesClient
-from src.services.scheduler import BatScheduler
 from src.utils.text import escape_html, split_telegram_message
 
 
@@ -42,13 +39,13 @@ async def _handle_error(wait_msg: Message, exc: Exception) -> None:
     await wait_msg.edit_text(f"<code>[!]</code> Сбой загрузки: <code>{escape_html(str(exc))}</code>")
 
 
-@router.message(Command("morning"))
-async def cmd_morning(
+@router.message(Command("today"))
+async def cmd_today(
     message: Message,
     mes_client: Optional[MesClient],
     settings: Settings,
 ) -> None:
-    """Утренняя сводка на сегодня (расписание + работы + ДЗ)."""
+    """Сводка на сегодня (расписание + работы + ДЗ)."""
     if mes_client is None:
         await message.answer(_AUTH_REQUIRED_TEXT)
         return
@@ -89,38 +86,6 @@ async def cmd_tomorrow(
             homeworks,
             works=works,
             title="Сводка на завтра",
-        )
-        await wait_msg.delete()
-        await _reply_long(message, text)
-    except Exception as exc:
-        await _handle_error(wait_msg, exc)
-
-
-@router.message(Command("evening"))
-async def cmd_evening(
-    message: Message,
-    mes_client: Optional[MesClient],
-    scheduler: BatScheduler,
-    settings: Settings,
-) -> None:
-    """Вечерняя сводка: новые оценки за сегодня + ДЗ и вложения."""
-    if mes_client is None:
-        await message.answer(_AUTH_REQUIRED_TEXT)
-        return
-
-    wait_msg = await message.answer("<code>[•]</code> Проверяю оценки и задания…")
-    today = datetime.now(settings.tz).date()
-    try:
-        target = await scheduler.find_next_school_date(mes_client, today)
-        homeworks, today_grades = await asyncio.gather(
-            mes_client.fetch_hometasks(target),
-            mes_client.fetch_grades_for_date(today),
-        )
-        text = format_evening_digest(
-            today,
-            homeworks,
-            next_school_date=target,
-            today_grades=today_grades,
         )
         await wait_msg.delete()
         await _reply_long(message, text)

@@ -31,14 +31,12 @@ def _help_text(user: User) -> str:
     greeting = f", <b>{escape_html(user.full_name)}</b>" if user.full_name else ""
     return (
         f"<b>BAT // На связи</b>{greeting}\n"
-        f"<i>Профиль: <code>{escape_html(user.mes_login)}</code> · система активна</i>\n\n"
+        f"<i>Профиль: <code>{escape_html(user.mes_login)}</code> · утренняя и вечерняя сводки по расписанию</i>\n\n"
         "<code>//</code> <b>КОМАНДЫ</b>\n"
-        "<code>[&gt;]</code> /morning — сводка на сегодня\n"
+        "<code>[&gt;]</code> /today — сводка на сегодня\n"
         "<code>[&gt;]</code> /tomorrow — сводка на завтра\n"
-        "<code>[&gt;]</code> /evening — оценки за сегодня и ДЗ\n"
         "<code>[&gt;]</code> /works — контрольные и работы (14 дн.)\n"
         "<code>[&gt;]</code> /grades — оценки за сегодня и вчера\n"
-        "<code>[&gt;]</code> /avatar — аватарка Bat\n"
         "<code>[&gt;]</code> /login — сменить аккаунт\n"
         "<code>[&gt;]</code> /logout — отключить аккаунт и сводки"
     )
