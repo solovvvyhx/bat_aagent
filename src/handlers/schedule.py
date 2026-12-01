@@ -10,10 +10,12 @@ from aiogram.types import Message
 from src.config import Settings
 from src.services.formatter import (
     format_grades_summary,
+    format_homework_digest,
     format_morning_digest,
     format_works_digest,
 )
 from src.services.mes_client import MesAuthError, MesClient
+from src.services.scheduler import BatScheduler
 from src.utils.text import escape_html, split_telegram_message
 
 
@@ -87,6 +89,30 @@ async def cmd_tomorrow(
             works=works,
             title="Сводка на завтра",
         )
+        await wait_msg.delete()
+        await _reply_long(message, text)
+    except Exception as exc:
+        await _handle_error(wait_msg, exc)
+
+
+@router.message(Command("homework", "hw"))
+async def cmd_homework(
+    message: Message,
+    mes_client: Optional[MesClient],
+    scheduler: BatScheduler,
+    settings: Settings,
+) -> None:
+    """Домашнее задание с файлами на следующий учебный день."""
+    if mes_client is None:
+        await message.answer(_AUTH_REQUIRED_TEXT)
+        return
+
+    wait_msg = await message.answer("<code>[•]</code> Загружаю домашку на следующий учебный день…")
+    today = datetime.now(settings.tz).date()
+    try:
+        target = await scheduler.find_next_school_date(mes_client, today)
+        homeworks = await mes_client.fetch_hometasks(target)
+        text = format_homework_digest(target, homeworks)
         await wait_msg.delete()
         await _reply_long(message, text)
     except Exception as exc:

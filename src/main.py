@@ -91,6 +91,7 @@ async def run() -> None:
             [
                 BotCommand(command="today", description="// Сводка на сегодня"),
                 BotCommand(command="tomorrow", description="// Сводка на завтра"),
+                BotCommand(command="homework", description="[>] Домашка на след. день"),
                 BotCommand(command="works", description="[!] Контрольные и работы (14 дн.)"),
                 BotCommand(command="grades", description="[•] Оценки за сегодня и вчера"),
                 BotCommand(command="login", description="[>] Войти / сменить аккаунт"),

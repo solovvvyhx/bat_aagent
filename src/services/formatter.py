@@ -171,6 +171,20 @@ def format_evening_digest(
     return "\n\n".join(parts)
 
 
+def format_homework_digest(
+    target_date: date,
+    homeworks: list[HomeworkItem],
+) -> str:
+    """Форматирует отдельно домашние задания с вложениями на следующий учебный день."""
+    date_str = _format_date_ru(target_date)
+    header = f"<b>BAT // Домашнее задание</b>\n<i>На {date_str}</i>"
+    if not homeworks:
+        return f"{header}\n\n<i>Пока ничего не задано.</i>"
+
+    hw_block = "\n\n".join(_format_homework_item(hw, include_attachments=True) for hw in homeworks)
+    return f"{header}\n\n{hw_block}"
+
+
 def format_works_digest(works: list[WorkItem], start_date: date, days: int = 14) -> str:
     """Форматирует список ближайших контрольных, суммативных и формативных работ."""
     header = (
