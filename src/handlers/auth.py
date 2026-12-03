@@ -38,6 +38,7 @@ def _help_text(user: User) -> str:
         "<code>[&gt;]</code> /homework — домашка на след. учебный день\n"
         "<code>[&gt;]</code> /works — контрольные и работы (14 дн.)\n"
         "<code>[&gt;]</code> /grades — оценки за сегодня и вчера\n"
+        "<code>[&gt;]</code> /alerts — автоуведомления о новых оценках\n"
         "<code>[&gt;]</code> /login — сменить аккаунт\n"
         "<code>[&gt;]</code> /logout — отключить аккаунт и сводки"
     )

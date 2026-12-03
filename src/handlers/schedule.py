@@ -8,6 +8,7 @@ from aiogram.filters import Command
 from aiogram.types import Message
 
 from src.config import Settings
+from src.services.database import UserRepository
 from src.services.formatter import (
     format_grades_summary,
     format_homework_digest,
@@ -15,7 +16,7 @@ from src.services.formatter import (
     format_works_digest,
 )
 from src.services.mes_client import MesAuthError, MesClient
-from src.services.scheduler import BatScheduler
+from src.services.scheduler import BatScheduler, build_grade_counts
 from src.utils.text import escape_html, split_telegram_message
 
 
@@ -159,5 +160,47 @@ async def cmd_grades(
         text = format_grades_summary(subjects, today=today)
         await wait_msg.delete()
         await _reply_long(message, text)
+    except Exception as exc:
+        await _handle_error(wait_msg, exc)
+
+
+@router.message(Command("alerts", "grade_alerts"))
+async def cmd_alerts(
+    message: Message,
+    mes_client: Optional[MesClient],
+    user_repo: UserRepository,
+    settings: Settings,
+) -> None:
+    """Включает или выключает автоматические уведомления о новых оценках."""
+    if mes_client is None or message.from_user is None:
+        await message.answer(_AUTH_REQUIRED_TEXT)
+        return
+
+    tg_id = message.from_user.id
+    enabled, _ = await user_repo.get_grade_alert_state(tg_id)
+
+    if enabled:
+        await user_repo.set_grade_alerts_enabled(tg_id, False)
+        await message.answer(
+            "<code>//</code> <b>АВТОУВЕДОМЛЕНИЯ ОБ ОЦЕНКАХ</b>\n\n"
+            "<code>[•]</code> Статус: <b>ВЫКЛЮЧЕНЫ</b>\n"
+            "Оценки продолжат приходить в вечерней сводке и по команде /grades.\n\n"
+            "<i>Включить снова — /alerts.</i>"
+        )
+        return
+
+    wait_msg = await message.answer("<code>[•]</code> Включаю уведомления и запоминаю текущие оценки…")
+    try:
+        subjects = await mes_client.fetch_grades()
+        counts = build_grade_counts(subjects)
+        await user_repo.set_grade_alerts_enabled(tg_id, True, seen_counts=counts)
+        await wait_msg.edit_text(
+            "<code>//</code> <b>АВТОУВЕДОМЛЕНИЯ ОБ ОЦЕНКАХ</b>\n\n"
+            "<code>[&gt;]</code> Статус: <b>ВКЛЮЧЕНЫ</b>\n"
+            f"Проверка каждые <b>{settings.grade_poll_interval_minutes} мин</b> "
+            f"({settings.grade_poll_start_hour:02d}:00–{settings.grade_poll_end_hour:02d}:00 МСК).\n"
+            "Как только в <code>edu.mes.ru</code> появится новая оценка — сразу пришлю сюда.\n\n"
+            "<i>Выключить — повторно нажать /alerts.</i>"
+        )
     except Exception as exc:
         await _handle_error(wait_msg, exc)

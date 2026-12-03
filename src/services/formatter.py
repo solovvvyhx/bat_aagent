@@ -247,3 +247,18 @@ def format_grades_summary(
         parts.append("<code>//</code> <b>ПОСЛЕДНИЕ ВЫСТАВЛЕННЫЕ</b>\n" + "\n".join(recent_lines))
 
     return "\n\n".join(parts)
+
+
+def format_new_grades_alert(grades: list[GradeItem]) -> str:
+    """Форматирует мгновенное уведомление о новых оценках в стиле Терминал."""
+    title = "НОВАЯ ОЦЕНКА" if len(grades) == 1 else "НОВЫЕ ОЦЕНКИ"
+    sorted_grades = sorted(grades, key=lambda g: (g.grade_date, g.subject))
+    lines = [
+        f"<code>{g.grade_date.strftime('%d.%m')}</code> — {_format_grade_line(g)}"
+        for g in sorted_grades
+    ]
+    return (
+        f"<code>//</code> <b>{title}</b>\n\n"
+        + "\n".join(lines)
+        + "\n\n<i>Отключить автоуведомления — /alerts</i>"
+    )

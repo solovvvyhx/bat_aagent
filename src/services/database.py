@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -41,6 +42,22 @@ class UserRow(Base):
         default=lambda: datetime.now(timezone.utc),
         nullable=False,
     )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+        nullable=False,
+    )
+
+
+class GradeAlertStateRow(Base):
+    """Настройки автоуведомлений о новых оценках и снимок уже увиденных оценок."""
+
+    __tablename__ = "grade_alert_states"
+
+    telegram_id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    seen_grades_json: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -170,6 +187,7 @@ class UserRepository:
                 )
                 session.add(row)
             else:
+                login_changed = row.mes_login != mes_login
                 row.mes_login = mes_login
                 row.encrypted_password = encrypted
                 if username is not None:
@@ -180,14 +198,23 @@ class UserRepository:
                 if is_admin:
                     row.is_admin = True
                 row.updated_at = now
+                if login_changed:
+                    alert_row = await session.get(GradeAlertStateRow, telegram_id)
+                    if alert_row is not None:
+                        alert_row.seen_grades_json = None
+                        alert_row.updated_at = now
             await session.commit()
             await session.refresh(row)
             return self._row_to_user(row)
 
     async def delete_user(self, telegram_id: int) -> bool:
         async with self._session_factory() as session:
+            alert_row = await session.get(GradeAlertStateRow, telegram_id)
+            if alert_row is not None:
+                await session.delete(alert_row)
             row = await session.get(UserRow, telegram_id)
             if row is None:
+                await session.commit()
                 return False
             await session.delete(row)
             await session.commit()
@@ -203,3 +230,82 @@ class UserRepository:
         async with self._session_factory() as session:
             res = await session.execute(select(func.count(UserRow.telegram_id)))
             return int(res.scalar_one() or 0)
+
+    @staticmethod
+    def _decode_seen_grades(raw: Optional[str]) -> Optional[dict[str, int]]:
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw)
+            if isinstance(data, dict):
+                return {str(k): int(v) for k, v in data.items()}
+        except Exception:
+            pass
+        return None
+
+    async def get_grade_alert_state(self, telegram_id: int) -> tuple[bool, Optional[dict[str, int]]]:
+        """Возвращает (включены_ли_уведомления, словарь_увиденных_оценок)."""
+        async with self._session_factory() as session:
+            row = await session.get(GradeAlertStateRow, telegram_id)
+            if row is None:
+                return False, None
+            return row.enabled, self._decode_seen_grades(row.seen_grades_json)
+
+    async def set_grade_alerts_enabled(
+        self,
+        telegram_id: int,
+        enabled: bool,
+        seen_counts: Optional[dict[str, int]] = None,
+    ) -> bool:
+        """Включает или выключает автоуведомления об оценках для пользователя."""
+        now = datetime.now(timezone.utc)
+        async with self._session_factory() as session:
+            row = await session.get(GradeAlertStateRow, telegram_id)
+            if row is None:
+                row = GradeAlertStateRow(
+                    telegram_id=telegram_id,
+                    enabled=enabled,
+                    seen_grades_json=json.dumps(seen_counts, ensure_ascii=False) if seen_counts is not None else None,
+                    updated_at=now,
+                )
+                session.add(row)
+            else:
+                row.enabled = enabled
+                if seen_counts is not None:
+                    row.seen_grades_json = json.dumps(seen_counts, ensure_ascii=False)
+                row.updated_at = now
+            await session.commit()
+            return enabled
+
+    async def update_seen_grades(self, telegram_id: int, seen_counts: dict[str, int]) -> None:
+        """Обновляет снимок уже увиденных оценок пользователя."""
+        now = datetime.now(timezone.utc)
+        encoded = json.dumps(seen_counts, ensure_ascii=False)
+        async with self._session_factory() as session:
+            row = await session.get(GradeAlertStateRow, telegram_id)
+            if row is None:
+                row = GradeAlertStateRow(
+                    telegram_id=telegram_id,
+                    enabled=True,
+                    seen_grades_json=encoded,
+                    updated_at=now,
+                )
+                session.add(row)
+            else:
+                row.seen_grades_json = encoded
+                row.updated_at = now
+            await session.commit()
+
+    async def list_grade_alert_users(self) -> list[tuple[User, Optional[dict[str, int]]]]:
+        """Возвращает всех пользователей с включёнными автоуведомлениями об оценках."""
+        async with self._session_factory() as session:
+            stmt = (
+                select(UserRow, GradeAlertStateRow)
+                .join(GradeAlertStateRow, UserRow.telegram_id == GradeAlertStateRow.telegram_id)
+                .where(GradeAlertStateRow.enabled.is_(True))
+            )
+            res = await session.execute(stmt)
+            items: list[tuple[User, Optional[dict[str, int]]]] = []
+            for user_row, alert_row in res.all():
+                items.append((self._row_to_user(user_row), self._decode_seen_grades(alert_row.seen_grades_json)))
+            return items

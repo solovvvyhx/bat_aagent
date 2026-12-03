@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     timezone: str = "Europe/Moscow"
     morning_time: str = "07:30"
     evening_offset_minutes: int = 10
+    grade_poll_interval_minutes: int = 10
+    grade_poll_start_hour: int = 8
+    grade_poll_end_hour: int = 21
 
     port: int = 8080
     render_external_url: str = ""

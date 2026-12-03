@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from collections import Counter
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
@@ -14,15 +15,53 @@ from apscheduler.triggers.date import DateTrigger
 from apscheduler.triggers.interval import IntervalTrigger
 
 from src.config import Settings
-from src.models import User
+from src.models import GradeItem, SubjectGrades, User
 from src.services.database import UserRepository
-from src.services.formatter import format_evening_digest, format_morning_digest
+from src.services.formatter import (
+    format_evening_digest,
+    format_morning_digest,
+    format_new_grades_alert,
+)
 from src.services.mes_client import MesAuthError, MesClient
 from src.services.mes_pool import MesClientPool
 from src.utils.text import split_telegram_message
 
 
 logger = logging.getLogger(__name__)
+
+
+def grade_fingerprint(g: GradeItem) -> str:
+    """Формирует устойчивый ключ оценки для сравнения снимков."""
+    return (
+        f"{g.grade_date.isoformat()}|{g.subject.strip()}|{g.value}|"
+        f"{g.kind.strip()}|{(g.title or '').strip()}|{(g.work_type or '').strip()}"
+    )
+
+
+def build_grade_counts(subjects: list[SubjectGrades]) -> dict[str, int]:
+    """Строит мультимножество (счётчик) всех оценок ученика."""
+    counts: Counter[str] = Counter()
+    for subj in subjects:
+        for g in subj.grades:
+            counts[grade_fingerprint(g)] += 1
+    return dict(counts)
+
+
+def find_new_grades(
+    subjects: list[SubjectGrades],
+    seen_counts: dict[str, int],
+) -> list[GradeItem]:
+    """Возвращает оценки, которых не было в предыдущем снимке (с учётом повторов)."""
+    remaining = Counter(seen_counts)
+    new_items: list[GradeItem] = []
+    for subj in subjects:
+        for g in subj.grades:
+            key = grade_fingerprint(g)
+            if remaining[key] > 0:
+                remaining[key] -= 1
+            else:
+                new_items.append(g)
+    return new_items
 
 
 class BatScheduler:
@@ -48,6 +87,8 @@ class BatScheduler:
         self._last_morning_sent_at: Optional[str] = None
         self._next_evening_at: Optional[str] = None
         self._last_evening_sent_at: Optional[str] = None
+        self._last_grade_poll_at: Optional[str] = None
+        self._grade_alerts_sent: int = 0
         self._last_error: Optional[str] = None
         self._cached_users_count: int = 0
 
@@ -65,6 +106,8 @@ class BatScheduler:
             "last_morning_sent_at": self._last_morning_sent_at,
             "next_evening_at": self._next_evening_at,
             "last_evening_sent_at": self._last_evening_sent_at,
+            "last_grade_poll_at": self._last_grade_poll_at,
+            "grade_alerts_sent": self._grade_alerts_sent,
             "last_error": self._last_error,
         }
 
@@ -94,6 +137,21 @@ class BatScheduler:
                 "Self-keepalive включён: %s каждые %s мин",
                 self._settings.effective_keepalive_url,
                 self._settings.keepalive_interval_minutes,
+            )
+        if self._settings.grade_poll_interval_minutes > 0:
+            self._scheduler.add_job(
+                self.poll_new_grades_all,
+                trigger=IntervalTrigger(minutes=self._settings.grade_poll_interval_minutes),
+                id="poll_new_grades_all",
+                replace_existing=True,
+                max_instances=1,
+            )
+            logger.info(
+                "Мониторинг новых оценок включён: каждые %s мин (%02d:00–%02d:00 %s)",
+                self._settings.grade_poll_interval_minutes,
+                self._settings.grade_poll_start_hour,
+                self._settings.grade_poll_end_hour,
+                self._settings.timezone,
             )
         self._scheduler.start()
         logger.info("Планировщик запущен (утро в %s %s)", self._settings.morning_time, self._settings.timezone)
@@ -239,6 +297,59 @@ class BatScheduler:
             if sched.lessons:
                 return candidate
         return from_date + timedelta(days=1)
+
+    async def poll_new_grades_all(self) -> None:
+        """Проверяет появление новых оценок для пользователей с включённым /alerts."""
+        now = datetime.now(self._settings.tz)
+        if not (self._settings.grade_poll_start_hour <= now.hour < self._settings.grade_poll_end_hour):
+            return
+
+        subscribers = await self._user_repo.list_grade_alert_users()
+        if not subscribers:
+            return
+
+        self._last_grade_poll_at = now.isoformat(timespec="seconds")
+        for idx, (user, seen_counts) in enumerate(subscribers):
+            if idx > 0:
+                await asyncio.sleep(0.5)
+            await self._poll_grades_for_user(user, seen_counts)
+
+    async def _poll_grades_for_user(
+        self,
+        user: User,
+        seen_counts: Optional[dict[str, int]],
+    ) -> None:
+        async with self._semaphore:
+            try:
+                client = await self._mes_pool.get_client(user)
+                subjects = await client.fetch_grades()
+                current_counts = build_grade_counts(subjects)
+
+                # Если снимок ещё не был сохранён — фиксируем точку отсчёта без спама
+                if seen_counts is None:
+                    await self._user_repo.update_seen_grades(user.telegram_id, current_counts)
+                    return
+
+                new_grades = find_new_grades(subjects, seen_counts)
+                if new_grades:
+                    text = format_new_grades_alert(new_grades)
+                    await self._send_long_message(user.telegram_id, text)
+                    self._grade_alerts_sent += len(new_grades)
+                    logger.info(
+                        "Отправлено уведомление о %s новых оценках пользователю %s",
+                        len(new_grades),
+                        user.telegram_id,
+                    )
+
+                if current_counts != seen_counts:
+                    await self._user_repo.update_seen_grades(user.telegram_id, current_counts)
+            except MesAuthError:
+                await self._notify_auth_expired(user.telegram_id)
+            except TelegramForbiddenError:
+                logger.warning("Пользователь %s заблокировал бота", user.telegram_id)
+            except Exception as exc:
+                self._last_error = f"grade_poll({user.telegram_id}): {exc}"
+                logger.warning("Ошибка проверки оценок для %s: %s", user.telegram_id, exc)
 
     async def _notify_auth_expired(self, telegram_id: int) -> None:
         try:
