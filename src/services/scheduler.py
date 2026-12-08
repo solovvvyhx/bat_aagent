@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 import httpx
 from aiogram import Bot
-from aiogram.exceptions import TelegramForbiddenError
+from aiogram.exceptions import TelegramForbiddenError, TelegramNetworkError
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.date import DateTrigger
@@ -343,6 +343,8 @@ class BatScheduler:
 
                 if current_counts != seen_counts:
                     await self._user_repo.update_seen_grades(user.telegram_id, current_counts)
+                if self._last_error and self._last_error.startswith(f"grade_poll({user.telegram_id}):"):
+                    self._last_error = None
             except MesAuthError:
                 await self._notify_auth_expired(user.telegram_id)
             except TelegramForbiddenError:
@@ -365,8 +367,19 @@ class BatScheduler:
 
     async def _send_long_message(self, chat_id: int, text: str) -> None:
         for chunk in split_telegram_message(text):
-            await self._bot.send_message(
-                chat_id=chat_id,
-                text=chunk,
-                disable_web_page_preview=True,
-            )
+            last_exc: Optional[Exception] = None
+            for attempt in range(3):
+                try:
+                    await self._bot.send_message(
+                        chat_id=chat_id,
+                        text=chunk,
+                        disable_web_page_preview=True,
+                    )
+                    last_exc = None
+                    break
+                except TelegramNetworkError as exc:
+                    last_exc = exc
+                    if attempt < 2:
+                        await asyncio.sleep(1.5 * (attempt + 1))
+            if last_exc is not None:
+                raise last_exc
